@@ -30,6 +30,13 @@ jobs:
       - name: Install @electron/build-tools
         run: npm install -g @electron/build-tools
 
+      - name: Fix git config for e          # ← 新增这一步
+        run: |
+          git config --global core.filemode false
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+          git config --global --list
+
       # ③ e init 生成 release 构建配置
       - name: e init
         run: |
