@@ -3,8 +3,7 @@ name: Build Electron WebRTC H265
 on:
   workflow_dispatch:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
 
 jobs:
   build-windows:
@@ -12,58 +11,62 @@ jobs:
     defaults:
       run:
         shell: cmd
-    env:
-      DEPOT_TOOLS_WIN_TOOLCHAIN: '0'
     steps:
-      - name: Setup depot_tools
-        run: |
-          git clone --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git C:\depot_tools
+      # ① 先腾磁盘空间（windows runner ~60GB，编译要 100GB+）
+      - name: Free disk space
+        uses: justinthelaw/maximize-github-runner-space@1405e66dd76b2abd1af227ecae08ffcea76a934d
+        with:
+          cleanup-profile: custom
+          remove-codeql: "true"
+          remove-cached-go: "true"
+          remove-android: "true"
+        continue-on-error: true
 
-      - name: Clone Electron + sync deps
+      - name: Show disk space
+        run: df -h
+        shell: bash
+
+      # ② 装 Electron 官方构建工具 e
+      - name: Install @electron/build-tools
+        run: npm install -g @electron/build-tools
+
+      # ③ e init 生成 release 构建配置
+      - name: e init
         run: |
-          set PATH=C:\depot_tools;%PATH%
-          cd /d D:\a\electron-media-patch\electron-media-patch
-          REM 自己 clone electron，保证是真正的 git 仓库
-          git clone https://github.com/electron/electron.git src\electron
-          cd src\electron
-          git checkout v36.2.1
-          cd ..\..
-          REM 再让 gclient 按 DEPS 拉 Chromium 等依赖
-          gclient config --name "src/electron" --unmanaged https://github.com/electron/electron
-          gclient sync --with_branch_heads --with_tags -f
+          e init release-h265 -i release --root=D:\a\electron-build --target-cpu=x64 --use-https
+
+      # ④ 注入 WebRTC H.265 的 GN args（关键！）
+      - name: Inject H265 GN args
+        run: |
+          echo. >> D:\a\electron-build\src\out\Release\args.gn
+          echo proprietary_codecs=true >> D:\a\electron-build\src\out\Release\args.gn
+          echo ffmpeg_branding="Chrome" >> D:\a\electron-build\src\out\Release\args.gn
+          echo rtc_use_h265=true >> D:\a\electron-build\src\out\Release\args.gn
+          echo enable_platform_hevc=true >> D:\a\electron-build\src\out\Release\args.gn
+          echo enable_hevc_parser_and_hw_decoder=true >> D:\a\electron-build\src\out\Release\args.gn
+          echo use_remoteexec=false >> D:\a\electron-build\src\out\Release\args.gn
+          echo use_reclient=false >> D:\a\electron-build\src\out\Release\args.gn
+          echo use_siso=false >> D:\a\electron-build\src\out\Release\args.gn
+          type D:\a\electron-build\src\out\Release\args.gn
+
+      # ⑤ e sync 真正拉全 Chromium/DEPS/buildtools（这步要 20-40 分钟，别慌）
+      - name: e sync
+        run: e sync
         timeout-minutes: 180
 
-      - name: Verify gn exists
-        run: |
-          set PATH=C:\depot_tools;%PATH%
-          cd /d D:\a\electron-media-patch\electron-media-patch\src
-          where gn
-          gn --version
-
-      - name: GN gen
-        run: |
-          set PATH=C:\depot_tools;%PATH%
-          cd /d D:\a\electron-media-patch\electron-media-patch\src
-          gn gen out\Release-win-x64 --args="import(\"//electron/build/args/release.gn\") target_os=\"win\" target_cpu=\"x64\" proprietary_codecs=true ffmpeg_branding=\"Chrome\" rtc_use_h265=true enable_platform_hevc=true enable_hevc_parser_and_hw_decoder=true use_remoteexec=false use_reclient=false use_siso=false"
-
-      - name: Build ffmpeg first
-        run: |
-          set PATH=C:\depot_tools;%PATH%
-          cd /d D:\a\electron-media-patch\electron-media-patch\src
-          autoninja -C out\Release-win-x64 third_party\ffmpeg:ffmpeg
+      # ⑥ 先编 ffmpeg 早暴露 codec 问题
+      - name: Build ffmpeg
+        run: e build --target third_party/ffmpeg:ffmpeg --no-remote
         timeout-minutes: 120
 
+      # ⑦ 编 Electron + dist zip
       - name: Build Electron
-        run: |
-          set PATH=C:\depot_tools;%PATH%
-          cd /d D:\a\electron-media-patch\electron-media-patch\src
-          autoninja -C out\Release-win-x64 electron electron:electron_dist_zip
+        run: e build --target electron:electron_dist_zip --no-remote
         timeout-minutes: 360
 
+      # ⑧ 上传产物
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: electron-h265-win-x64
-          path: |
-            src\out\Release-win-x64\*.zip
-            src\out\Release-win-x64\electron.exe
+          path: D:\a\electron-build\src\out\Release\*.zip
