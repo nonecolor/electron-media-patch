@@ -17,26 +17,21 @@ jobs:
     steps:
       - name: Setup depot_tools
         run: |
-          git clone https://chromium.googlesource.com/chromium/tools/depot_tools.git C:\depot_tools
-        shell: cmd
+          git clone --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git C:\depot_tools
 
-      - name: Configure and sync (this pulls buildtools+gn+ninja)
+      - name: Clone Electron + sync deps
         run: |
           set PATH=C:\depot_tools;%PATH%
           cd /d D:\a\electron-media-patch\electron-media-patch
-          mkdir src\electron 2>nul
-          gclient config --name "src/electron" --unmanaged https://github.com/electron/electron
-          gclient sync --with_branch_heads --with_tags -f
-        timeout-minutes: 120
-
-      - name: Checkout Electron version
-        run: |
-          set PATH=C:\depot_tools;%PATH%
-          cd /d D:\a\electron-media-patch\electron-media-patch\src\electron
+          REM 自己 clone electron，保证是真正的 git 仓库
+          git clone https://github.com/electron/electron.git src\electron
+          cd src\electron
           git checkout v36.2.1
           cd ..\..
-          gclient sync -f
-        timeout-minutes: 120
+          REM 再让 gclient 按 DEPS 拉 Chromium 等依赖
+          gclient config --name "src/electron" --unmanaged https://github.com/electron/electron
+          gclient sync --with_branch_heads --with_tags -f
+        timeout-minutes: 180
 
       - name: Verify gn exists
         run: |
