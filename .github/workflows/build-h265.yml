@@ -1,0 +1,60 @@
+name: Build Electron WebRTC H265
+
+on:
+  workflow_dispatch:          # 手动触发
+  push:
+    tags:
+      - 'v*'                  # 推 v 开头的 tag 也触发
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Electron source
+        run: |
+          git clone https://github.com/electron/electron.git src\electron
+          cd src\electron
+          git checkout v36.2.1
+
+      - name: Setup depot_tools
+        run: |
+          git clone https://chromium.googlesource.com/chromium/tools/depot_tools.git C:\depot_tools
+          echo "C:\depot_tools" >> $env:GITHUB_PATH
+
+      - name: Sync dependencies
+        shell: cmd
+        run: |
+          set DEPOT_TOOLS_WIN_TOOLCHAIN=0
+          cd src
+          gclient config --name "src/electron" --unmanaged https://github.com/electron/electron
+          gclient sync --with_branch_heads --with_tags -f
+
+      - name: GN gen
+        shell: cmd
+        run: |
+          set DEPOT_TOOLS_WIN_TOOLCHAIN=0
+          set CHROMIUM_BUILDTOOLS_PATH=%cd%\src\buildtools
+          cd src
+          gn gen out\Release-win-x64 --args="import(\"//electron/build/args/release.gn\") target_os=\"win\" target_cpu=\"x64\" proprietary_codecs=true ffmpeg_branding=\"Chrome\" rtc_use_h265=true enable_platform_hevc=true enable_hevc_parser_and_hw_decoder=true use_remoteexec=false use_reclient=false use_siso=false"
+
+      - name: Build ffmpeg first
+        shell: cmd
+        run: |
+          set DEPOT_TOOLS_WIN_TOOLCHAIN=0
+          cd src
+          autoninja -C out\Release-win-x64 third_party\ffmpeg:ffmpeg
+
+      - name: Build Electron
+        shell: cmd
+        run: |
+          set DEPOT_TOOLS_WIN_TOOLCHAIN=0
+          cd src
+          autoninja -C out\Release-win-x64 electron electron:electron_dist_zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: electron-h265-win-x64
+          path: |
+            src\out\Release-win-x64\*.zip
+            src\out\Release-win-x64\electron.exe
