@@ -57,7 +57,9 @@ jobs:
       # 注入 H265 GN args（sync 之后，自己 gn gen，不用 e build 以免被覆盖）
       - name: Inject H265 GN args + gn gen
         run: |
-          set PATH=C:\depot_tools;%PATH%
+          for /f "delims=" %%i in ('e depot-tools-path') do set DTP=%%i
+          echo Depot tools path: %DTP%
+          set PATH=%DTP%;%PATH%
           cd /d D:\a\electron-build\src
           if not exist out\Release-win-x64 mkdir out\Release-win-x64
           (
@@ -75,19 +77,23 @@ jobs:
           ) > out\Release-win-x64\args.gn
           echo "----- args.gn -----"
           type out\Release-win-x64\args.gn
-          gn gen out\Release-win-x64
+          "%DTP%\gn.bat" gen out\Release-win-x64
+          REM 兜底：若 gn.bat 不在，直接用 e 调 gn
+          if errorlevel 1 e gn gen out\Release-win-x64
         timeout-minutes: 30
 
       - name: Build ffmpeg
         run: |
-          set PATH=C:\depot_tools;%PATH%
+          for /f "delims=" %%i in ('e depot-tools-path') do set DTP=%%i
+          set PATH=%DTP%;%PATH%
           cd /d D:\a\electron-build\src
           autoninja -C out\Release-win-x64 third_party\ffmpeg:ffmpeg
         timeout-minutes: 120
 
       - name: Build Electron
         run: |
-          set PATH=C:\depot_tools;%PATH%
+          for /f "delims=" %%i in ('e depot-tools-path') do set DTP=%%i
+          set PATH=%DTP%;%PATH%
           cd /d D:\a\electron-build\src
           autoninja -C out\Release-win-x64 electron electron:electron_dist_zip
         timeout-minutes: 360
