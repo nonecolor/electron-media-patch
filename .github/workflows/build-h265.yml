@@ -50,15 +50,19 @@ jobs:
         run: |
           e init release-h265 -i release --root=D:\a\electron-build --target-cpu=x64 --use-https
 
+      - name: Locate gn
+        run: |
+          where /R C:\Users\runneradmin\.electron_build_tools gn.bat
+          where /R C:\Users\runneradmin\.electron_build_tools autoninja.bat
+        shell: cmd
+
       - name: e sync
         run: e sync
         timeout-minutes: 180
 
-      # 注入 H265 GN args（sync 之后，自己 gn gen，不用 e build 以免被覆盖）
       - name: Inject H265 GN args + gn gen
         run: |
-          for /f "delims=" %%i in ('e depot-tools-path') do set DTP=%%i
-          echo Depot tools path: %DTP%
+          set DTP=C:\Users\runneradmin\.electron_build_tools\third_party\depot_tools
           set PATH=%DTP%;%PATH%
           cd /d D:\a\electron-build\src
           if not exist out\Release-win-x64 mkdir out\Release-win-x64
@@ -77,25 +81,25 @@ jobs:
           ) > out\Release-win-x64\args.gn
           echo "----- args.gn -----"
           type out\Release-win-x64\args.gn
-          "%DTP%\gn.bat" gen out\Release-win-x64
-          REM 兜底：若 gn.bat 不在，直接用 e 调 gn
-          if errorlevel 1 e gn gen out\Release-win-x64
+          echo "----- which gn -----"
+          where gn
+          call "%DTP%\gn.bat" gen out\Release-win-x64
         timeout-minutes: 30
 
       - name: Build ffmpeg
         run: |
-          for /f "delims=" %%i in ('e depot-tools-path') do set DTP=%%i
+          set DTP=C:\Users\runneradmin\.electron_build_tools\third_party\depot_tools
           set PATH=%DTP%;%PATH%
           cd /d D:\a\electron-build\src
-          autoninja -C out\Release-win-x64 third_party\ffmpeg:ffmpeg
+          call "%DTP%\autoninja.bat" -C out\Release-win-x64 third_party\ffmpeg:ffmpeg
         timeout-minutes: 120
 
       - name: Build Electron
         run: |
-          for /f "delims=" %%i in ('e depot-tools-path') do set DTP=%%i
+          set DTP=C:\Users\runneradmin\.electron_build_tools\third_party\depot_tools
           set PATH=%DTP%;%PATH%
           cd /d D:\a\electron-build\src
-          autoninja -C out\Release-win-x64 electron electron:electron_dist_zip
+          call "%DTP%\autoninja.bat" -C out\Release-win-x64 electron electron:electron_dist_zip
         timeout-minutes: 360
 
       - name: Upload artifact
