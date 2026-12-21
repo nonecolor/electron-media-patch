@@ -30,11 +30,16 @@ jobs:
       - name: Install @electron/build-tools
         run: npm install -g @electron/build-tools
 
-      - name: Fix git config for e          # ← 新增这一步
+      - name: Fix git config for e
         run: |
           git config --global core.filemode false
           git config --global core.autocrlf false
           git config --global core.longpaths true
+          git config --global branch.autosetuprebase always
+          git config --global user.email "builder@electron.local"
+          git config --global user.name "Electron Builder"
+          git config --global color.ui false
+          echo "--- git config after fix ---"
           git config --global --list
 
       # ③ e init 生成 release 构建配置
